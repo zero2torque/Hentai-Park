@@ -399,6 +399,8 @@ export function buildApp(db = new AppDatabase(), media = new MediaProxy(), optio
       reply.status(status).send({error:{code,messageKey:'error.'+code.toLowerCase(),retryable:host||lowLevel?mapped.retryable:known?publicInfo.retryable===true:status>=500,requestId:request.id,operation:request.routeOptions.url,causeCategory:lowLevel?'network':known?publicInfo.causeCategory??(host?'source':'validation'):sqliteConflict?'conflict':status>=500?'internal':'request',...((known||lowLevel)&&details!==undefined?{details}:{})}});
     });
     app.get('/health', async (request,reply) => {db.db.prepare('SELECT 1').get();const worker=options.workerStatus?.()??'unknown';const ok=worker==='ready';if(!ok)reply.code(503);return {ok,requestId:request.id,database:'ready',worker};});
+    app.get('/healthz', async (request,reply) => {reply.header('cache-control','no-store');return {status:'ok',service:'hentai-park',requestId:request.id};});
+    app.get('/readyz', async (request,reply) => {reply.header('cache-control','no-store');let database='ready';try{db.db.prepare('SELECT 1').get();}catch{database='unavailable';}const worker=options.workerStatus?.()??'unknown';if(database!=='ready'||worker!=='ready'){reply.code(503);return {status:'not_ready',service:'hentai-park',database,worker,requestId:request.id};}return {status:'ready',service:'hentai-park',database,worker,requestId:request.id};});
     app.register(async (router) => {
         if(catalog)registerAuthorPlaylists(router,db.db,catalog,signal,readSetting,()=>{const prefs=blockPreferences();return row=>isWorkBlocked(row,prefs);});
         registerTranslationRoutes(router,db.db,signal);registerReverseHistoryRoutes(router,{db:db.db,incognito:()=>readSetting('incognito')===true,signal});

@@ -1,3 +1,6 @@
+<!-- deploy:start -->
+<!-- deploy:end -->
+
 [简体中文](README.md) · [繁體中文](docs/i18n/zh-Hant/README.md) · [日本語](docs/i18n/ja/README.md) · [한국어](docs/i18n/ko/README.md) · [English](docs/i18n/en/README.md) · [Español](docs/i18n/es/README.md) · [Русский](docs/i18n/ru/README.md) · [العربية](docs/i18n/ar/README.md)
 
 <p align="center"><img src="docs/images/banner.svg" alt="HentaiPark · 18+" width="100%"></p>

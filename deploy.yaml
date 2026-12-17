@@ -1,0 +1,15 @@
+# HentaiPark Web 部署契约（初始版本，由运维 agent 按仓库事实生成）
+# 依据：clients/web/DEPLOYMENT.md、clients/web/compose.yaml、clients/web/Dockerfile、
+# clients/web/.env.example、clients/web/scripts/runtime.mjs（单进程 Node HTTP 服务 +
+# 本地 park-daemon 守护进程 + Playwright 浏览器 worker；SQLite 与用户数据写 /data，
+# 数据密钥写 /var/lib/park-keys）。
+# 平台由 kind 自动推导：stateful → Kubernetes（共享 prod namespace，部署在 deploy/k8s）。
+project: hentai-park
+services:
+  - name: web
+    kind: stateful
+    build: { type: dockerfile, dockerfile: clients/web/Dockerfile }
+    workload: deployment
+    health: /healthz
+    env: [WEB_SESSION_MODE, HOST, PORT, DATA_DIR, DOWNLOAD_DIR, WEB_DATA_KEY_DIR, WEB_ALLOWED_ORIGIN]
+    secrets: [AUTH_TOKEN]

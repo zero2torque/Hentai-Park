@@ -184,7 +184,7 @@ export function installSessions(
   app.addHook('onRequest', async (request, reply) => {
     const path = request.url.split('?')[0]!;
     let expected = external?.origin ?? configured;
-    if (mode === 'server' && external?.protocol !== 'https:' && path !== '/health') {
+    if (mode === 'server' && external?.protocol !== 'https:' && path !== '/health' && path !== '/healthz' && path !== '/readyz') {
       // Direct HTTP only. Never infer a public origin from Host or forwarding headers.
       const host = request.headers.host;
       const direct = host && URL.parse(`http://${host}`);

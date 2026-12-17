@@ -1,4 +1,17 @@
 <!-- deploy:start -->
+## 部署信息
+
+| 项 | 值 |
+| --- | --- |
+| 线上地址 | https://hentai-park.com |
+| 服务 | hentai-park（prod：HentaiPark Web 服务） |
+| 平台 | Kubernetes（GKE lumiterra-pro-us / prod namespace） |
+| 版本 | `ec611b0b6a8946bee8fdc8664284b4748b32a99e` |
+| 部署时间 | 2026-12-17T02:44:56Z |
+| 部署状态 | 已部署 |
+| 健康检查 | 200 |
+| 就绪检查 | 200 |
+| CI Run | https://github.com/zero2torque/Hentai-Park/actions/runs/49956870455 |
 <!-- deploy:end -->
 
 [简体中文](README.md) · [繁體中文](docs/i18n/zh-Hant/README.md) · [日本語](docs/i18n/ja/README.md) · [한국어](docs/i18n/ko/README.md) · [English](docs/i18n/en/README.md) · [Español](docs/i18n/es/README.md) · [Русский](docs/i18n/ru/README.md) · [العربية](docs/i18n/ar/README.md)

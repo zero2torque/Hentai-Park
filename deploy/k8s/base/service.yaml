@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: hentai-park
+spec:
+  type: ClusterIP
+  selector:
+    app: hentai-park
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

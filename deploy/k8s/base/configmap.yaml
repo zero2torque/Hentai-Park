@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hentai-park-config
+data:
+  NODE_ENV: "production"
+  WEB_SESSION_MODE: "server"
+  HOST: "0.0.0.0"
+  PORT: "8787"
+  DATA_DIR: "/data"
+  DOWNLOAD_DIR: "/data/downloads"
+  WEB_DATA_KEY_DIR: "/var/lib/park-keys"
+  WEB_ALLOWED_ORIGIN: "https://hentai-park.com"

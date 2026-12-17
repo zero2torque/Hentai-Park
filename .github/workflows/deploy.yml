@@ -1,0 +1,226 @@
+# HentaiPark Web 部署流水线：单环境（prod），由运维 agent 依据 deploy.yaml 生成。
+# deploy.yaml kind=stateful → 共享 prod namespace 的 K8s Deployment
+# （Node HTTP 服务 + 本地 park-daemon + Playwright 浏览器 worker，SQLite 与数据卷 /data，密钥卷 /var/lib/park-keys）。
+# 规则见团队规范 deployment.md；部署只在 CI 执行。
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - README.md # 部署信息块由 CI 自己更新，避免自触发
+      - docs/** # 文档不影响运行时，改文档不重复部署
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_ID: lumit-399702
+  ZONE: us-south1-a
+  CLUSTER: lumiterra-pro-us
+  NAMESPACE: prod # 共享 namespace，资源名带项目前缀
+  DEPLOYMENT: hentai-park
+  IMAGE: us-south1-docker.pkg.dev/lumit-399702/hentai-park/web
+  BASE_URL: https://hentai-park.com
+
+jobs:
+  deploy:
+    runs-on: studio-linux
+    timeout-minutes: 60
+    permissions:
+      contents: write # 部署成功后回写 README 部署信息块
+      id-token: write # WIF 换取 GCP 短期凭证
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_K8S_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      - name: get cluster credentials
+        run: gcloud container clusters get-credentials "$CLUSTER" --zone "$ZONE" --project "$PROJECT_ID"
+
+      - name: build and push image
+        run: |
+          gcloud auth configure-docker us-south1-docker.pkg.dev --quiet
+          # runner 是 arm64，GKE 节点是 amd64，必须显式指定平台；构建上下文是仓库根（clients/web/Dockerfile）
+          docker build --platform linux/amd64 -f clients/web/Dockerfile --tag "$IMAGE:$GITHUB_SHA" .
+          docker push "$IMAGE:$GITHUB_SHA"
+
+      - name: record current image
+        id: current
+        run: |
+          IMG=$(kubectl -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
+          echo "image=$IMG" >> "$GITHUB_OUTPUT"
+
+      # 应用密钥真源是 GitHub repo secrets；这里同步为集群 Secret hentai-park-secrets，值变化时 apply 后滚动重启
+      - name: sync app secrets
+        id: secrets
+        env:
+          AUTH_TOKEN: ${{ secrets.AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AUTH_TOKEN" ]; then
+            echo "::error::repo secret AUTH_TOKEN 未配置（server 模式必填，至少 16 个字符）"
+            exit 1
+          fi
+          BEFORE=$(kubectl -n "$NAMESPACE" get secret hentai-park-secrets -o jsonpath='{.data}' --ignore-not-found || true)
+          kubectl create secret generic hentai-park-secrets \
+            --namespace "$NAMESPACE" \
+            --from-literal=AUTH_TOKEN="$AUTH_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          AFTER=$(kubectl -n "$NAMESPACE" get secret hentai-park-secrets -o jsonpath='{.data}')
+          if [ "$BEFORE" != "$AFTER" ]; then
+            echo "rotated=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rotated=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: apply manifests
+        id: apply
+        run: |
+          sed -i "s/newTag: PLACEHOLDER/newTag: ${GITHUB_SHA}/" deploy/k8s/overlays/prod/kustomization.yaml
+          kubectl apply --dry-run=server -k deploy/k8s/overlays/prod
+          kubectl apply -k deploy/k8s/overlays/prod
+
+      - name: wait for rollout
+        id: rollout
+        run: |
+          if [ "${{ steps.secrets.outputs.rotated }}" = "true" ]; then
+            kubectl -n "$NAMESPACE" rollout restart deployment/"$DEPLOYMENT"
+          fi
+          if ! kubectl -n "$NAMESPACE" rollout status deployment/"$DEPLOYMENT" --timeout=420s; then
+            echo "::error::rollout 未在 420s 内完成，导出 Pod 状态与日志"
+            kubectl -n "$NAMESPACE" get pods -o wide | grep -E "NAME|$DEPLOYMENT" || true
+            kubectl -n "$NAMESPACE" describe deployment "$DEPLOYMENT" | tail -40
+            for pod in $(kubectl -n "$NAMESPACE" get pods -o name | grep "$DEPLOYMENT" || true); do
+              echo "--- $pod"
+              kubectl -n "$NAMESPACE" describe "$pod" | tail -30
+              kubectl -n "$NAMESPACE" logs "$pod" --all-containers --tail=80 || true
+            done
+            kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -20
+            exit 1
+          fi
+          for pvc in hentai-park-data hentai-park-keys; do
+            PHASE=$(kubectl -n "$NAMESPACE" get pvc "$pvc" -o jsonpath='{.status.phase}')
+            [ "$PHASE" = "Bound" ] || { echo "::error::PVC $pvc 未绑定，状态=$PHASE"; exit 1; }
+            kubectl -n "$NAMESPACE" get pvc "$pvc" -o wide
+          done
+
+      - name: smoke prod
+        id: smoke
+        run: |
+          set -euo pipefail
+          poll() { # url want label outfile tries need
+            local url=$1 want=$2 label=$3 out=${4:-} tries=${5:-12} need=${6:-} code=000
+            for _ in $(seq 1 "$tries"); do
+              if [ -n "$out" ]; then
+                code=$(curl -sS --max-time 20 -o "$out" -w '%{http_code}' "$url" 2>/dev/null || true)
+              else
+                code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || true)
+              fi
+              if [ "$code" = "$want" ] && { [ -z "$need" ] || grep -qF -- "$need" "$out" 2>/dev/null; }; then return 0; fi
+              sleep 5
+            done
+            echo "::error::$label 期望 $want，最后 $code"
+            if [ -n "$out" ]; then head -c 400 "$out" 2>/dev/null || true; fi
+            return 1
+          }
+
+          # nginx 默认后端对 /healthz 也返回空 200；换域名或新 host 生效前必须核对响应体
+          poll "$BASE_URL/healthz" 200 healthz "$RUNNER_TEMP/health.json" 36 '"service":"hentai-park"'
+          poll "$BASE_URL/readyz" 200 readyz "$RUNNER_TEMP/ready.json" 12 '"status":"ready"'
+          poll "$BASE_URL/" 200 home "$RUNNER_TEMP/home.html" 12 '<div id="root">'
+          poll "$BASE_URL/api/v1/session" 200 session "$RUNNER_TEMP/session.json" 12 '"mode":"server"'
+          ASSET=$(python3 - "$RUNNER_TEMP/home.html" <<'PY'
+          import re, sys
+          html = open(sys.argv[1], encoding="utf-8").read()
+          m = re.search(r'src="(/assets/[^"]+\.js)"', html)
+          assert m, "首页 HTML 缺少主 JS 资源引用"
+          print(m.group(1))
+          PY
+          )
+          poll "$BASE_URL$ASSET" 200 asset
+
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          rt = sys.argv[1]
+          health = json.load(open(f"{rt}/health.json"))
+          assert health.get("status") == "ok" and health.get("service") == "hentai-park", health
+          ready = json.load(open(f"{rt}/ready.json"))
+          assert ready.get("status") == "ready" and ready.get("service") == "hentai-park", ready
+          assert ready.get("database") == "ready" and ready.get("worker") == "ready", ready
+          home = open(f"{rt}/home.html", encoding="utf-8").read()
+          assert '<div id="root">' in home, "首页缺少 React 挂载节点"
+          session = json.load(open(f"{rt}/session.json"))
+          assert session.get("mode") == "server" and session.get("hasInstanceCredential") is True, session
+          print("smoke ok:", health, ready, session)
+          PY
+
+          code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/settings")
+          [ "$code" = 401 ] || { echo "::error::/api/v1/settings 未登录应返回 401，实际 $code"; exit 1; }
+
+          echo "health_status=200" >> "$GITHUB_OUTPUT"
+          echo "ready_status=200" >> "$GITHUB_OUTPUT"
+
+      - name: update README deployment info
+        env:
+          README_PATH: README.md
+          DEPLOY_URL: ${{ env.BASE_URL }}
+          SERVICE_NAME: "hentai-park（prod：HentaiPark Web 服务）"
+          PLATFORM: "Kubernetes（GKE lumiterra-pro-us / prod namespace）"
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEALTH_STATUS: ${{ steps.smoke.outputs.health_status }}
+          READY_STATUS: ${{ steps.smoke.outputs.ready_status }}
+          DEPLOY_STATUS: "已部署"
+        run: bash scripts/update-readme-deploy.sh
+
+      - name: commit README deployment info
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README 无变化，跳过提交"
+            exit 0
+          fi
+          # apply 步骤改写了受版本控制的 overlay kustomization，这里还原，避免干扰 rebase
+          git checkout -- deploy/k8s/overlays/prod/kustomization.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "docs: update deployment info [skip ci]"
+          for i in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            git fetch origin main
+            GIT_EDITOR=true git -c rebase.autoStash=true rebase origin/main
+          done
+          echo "无法推送 README 更新（可能是分支保护或冲突）" >&2
+          exit 1
+
+      # prod 已 apply 且滚动更新或冒烟失败才回滚到上一镜像；首次部署没有上一版本时只告警
+      - name: rollback prod
+        if: failure() && steps.apply.outcome == 'success' && (steps.rollout.outcome == 'failure' || steps.smoke.outcome == 'failure')
+        run: |
+          PREV='${{ steps.current.outputs.image }}'
+          if [ -z "$PREV" ]; then
+            echo "::warning::首次部署没有上一镜像可回滚；workflow 置红，等待人工检查"
+            exit 0
+          fi
+          PREV_TAG="${PREV##*:}"
+          sed -i "s/newTag: .*/newTag: ${PREV_TAG}/" deploy/k8s/overlays/prod/kustomization.yaml
+          kubectl apply -k deploy/k8s/overlays/prod
+          kubectl -n "$NAMESPACE" rollout status deployment/"$DEPLOYMENT" --timeout=420s
+          echo "::warning::prod 已回退到上一镜像 ${PREV_TAG}"

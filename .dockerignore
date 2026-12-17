@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+target
+clients/web/node_modules
+clients/web/**/node_modules
+clients/web/**/dist
+data
+.env
+.env.*
+*.zip
+.DS_Store

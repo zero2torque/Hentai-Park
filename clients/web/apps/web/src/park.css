@@ -561,6 +561,271 @@ html .app-shell.park-detail { display: block; min-height: 100dvh; width: 100%; m
 }
 .park-detail .chapter-list li > span { color: var(--p-muted); }
 
+/* 阅读与播放：只调整外围工具，正文阅读主题保持用户偏好。 */
+.park-detail.is-consuming > #page-content { min-height: 100dvh; }
+.is-consuming .reading-shell > .reader-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--p-header);
+  margin: 0;
+  padding-inline: clamp(16px, 3vw, 48px);
+  background: color-mix(in srgb, var(--p-bg) 82%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--p-line);
+}
+.is-consuming .mobile-reading-shell > .reader-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 0;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: color-mix(in srgb, var(--p-bg) 88%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--p-line);
+  box-shadow: none;
+}
+.is-consuming .reader-top > .navigation-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 14px 0 8px;
+  border-radius: 10px;
+  background: var(--p-fill);
+  color: var(--p-text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color .16s;
+}
+.is-consuming .reader-top > .navigation-link svg { width: 18px; height: 18px; flex: none; }
+.is-consuming .reader-top > .action-row { gap: 8px; color: var(--p-muted); font-size: 12px; }
+.is-consuming .reader-top > .action-row > .chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--p-accent-soft);
+  color: var(--p-accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: none;
+}
+
+/* 章节导航：与首页分段控件一致 */
+.park-detail.is-consuming nav.reader-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--p-fill);
+  color: var(--p-text);
+}
+.park-detail.is-consuming .reading-shell nav.reader-controls { width: fit-content; max-width: calc(100% - 32px); margin: 20px auto; }
+/* 宽屏时章节导航嵌入顶栏中央，随顶栏吸顶 */
+@media (min-width: 840px) {
+  .park-detail.is-consuming .reading-shell > .reader-top + nav.reader-controls {
+    position: sticky;
+    top: calc((var(--p-header) - 40px) / 2);
+    z-index: 31;
+    height: 40px;
+    box-sizing: border-box;
+    margin: calc((var(--p-header) - 40px) / 2 - var(--p-header)) auto calc((var(--p-header) - 40px) / 2 + 20px);
+  }
+}
+.park-detail.is-consuming .mobile-reading-shell > nav.reader-controls {
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  background: color-mix(in srgb, var(--p-raised) 92%, transparent);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--p-shadow-lg), 0 0 0 1px var(--p-line);
+}
+.park-detail.is-consuming nav.reader-controls > .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 34px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--p-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: none;
+  transition: background-color .16s, color .16s;
+}
+.park-detail.is-consuming nav.reader-controls > .chip:disabled { color: var(--p-subtle); opacity: 1; cursor: default; }
+.park-detail.is-consuming nav.reader-controls > .chip:active:not(:disabled) { transform: scale(.97); }
+
+/* 章节目录弹窗 */
+.park-detail.is-consuming .reader-directory-dialog {
+  padding: 20px;
+  border: 1px solid var(--p-line);
+  border-radius: 20px;
+  background: var(--p-surface);
+  color: var(--p-text);
+  box-shadow: var(--p-shadow-lg);
+}
+.park-detail.is-consuming .reader-directory-dialog::backdrop { background: rgb(8 10 14 / 50%); backdrop-filter: blur(4px); }
+.park-detail.is-consuming .reader-directory-dialog h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.park-detail.is-consuming .reader-directory-dialog header .chip,
+.park-detail.is-consuming .reader-tools-body .chip,
+.park-detail.is-consuming .reader-panel-heading .chip {
+  min-height: 0;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--p-fill);
+  color: var(--p-text);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+.park-detail.is-consuming .reader-directory-dialog ol { margin-top: 14px; }
+.park-detail.is-consuming .reader-directory-dialog li { margin-block: 2px; }
+.park-detail.is-consuming .reader-directory-dialog li a {
+  min-height: 0;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--p-text);
+  font-size: 14px;
+}
+.park-detail.is-consuming .reader-directory-dialog [aria-current] { background: var(--p-accent-soft); color: var(--p-accent-text); font-weight: 600; }
+
+/* 漫画阅读区 */
+.park-detail.is-consuming .reading-shell .reader-canvas:is(.reader-kind-comic, .reader-kind-voice, .reader-kind-video, .reader-kind-loading) {
+  padding: 0 clamp(16px, 3vw, 48px) 32px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.park-detail.is-consuming .comic-reader > .reader-heading {
+  margin: 4px 0 14px;
+  color: var(--p-text);
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -.015em;
+}
+.park-detail.is-consuming .reading-shell .reader-tools > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--p-line);
+  border-radius: 12px;
+  background: var(--p-surface);
+  color: var(--p-text);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color .16s;
+}
+.park-detail.is-consuming .comic-reader > div > .reader-tools,
+.park-detail.is-consuming .comic-reader > .reader-tools { background: transparent; }
+.park-detail.is-consuming .reading-shell .reader-tools-body {
+  padding: 16px;
+  border: 1px solid var(--p-line);
+  border-radius: 14px;
+  background: var(--p-surface);
+  color: var(--p-text);
+  box-shadow: var(--p-shadow-sm);
+}
+.park-detail.is-consuming .reader-tools-body :is(select, input:not([type=range]):not([type=checkbox]):not([type=radio])) {
+  min-height: 34px;
+  border: 1px solid var(--p-line);
+  border-radius: 9px;
+  background: var(--p-bg);
+  color: var(--p-text);
+}
+.park-detail.is-consuming .reader-canvas :is(input[type=range], input[type=checkbox], input[type=radio]) { accent-color: var(--p-accent); }
+.park-detail.is-consuming .reading-shell .comic-pages figure :is(img, canvas) { box-shadow: var(--p-shadow-sm); }
+
+.park-detail.is-consuming .reader-advanced > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--p-fill);
+  color: var(--p-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.park-detail.is-consuming .mobile-reading-panel {
+  border: 1px solid var(--p-line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--p-surface) 94%, transparent);
+  color: var(--p-text);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--p-shadow-lg);
+}
+/* 底部翻页条：悬浮毛玻璃胶囊 */
+.park-detail.is-consuming .reader-floating-bar {
+  padding: 6px;
+  border: 1px solid var(--p-line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--p-raised) 86%, transparent);
+  color: var(--p-text);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: var(--p-shadow-lg);
+}
+.park-detail.is-consuming .reading-shell .comic-reader > .reader-floating-bar { width: min(100%, 640px); margin-inline: auto; }
+.park-detail.is-consuming .reader-seek-row { gap: 10px; }
+.park-detail.is-consuming .reader-seek-row > span { min-width: 52px; text-align: center; color: var(--p-muted); font-size: 13px; font-weight: 600; }
+.park-detail.is-consuming .reader-seek-row > .chip {
+  min-height: 0;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--p-fill);
+  color: var(--p-text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.park-detail.is-consuming .reader-seek-row > .chip:disabled { color: var(--p-subtle); opacity: 1; }
+.park-detail.is-consuming .mobile-reading-trigger {
+  border: 1px solid var(--p-line);
+  background: color-mix(in srgb, var(--p-raised) 88%, transparent);
+  color: var(--p-text);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--p-shadow-lg);
+}
+.park-detail.is-consuming .mobile-reading-shell .image-reader-pagination { inset-inline: 12px 64px; }
+
+/* 音声与视频页标题 */
+.park-detail.is-consuming .media-caption h1 { color: var(--p-text); letter-spacing: -.015em; }
+.park-detail.is-consuming .media-caption p { color: var(--p-muted); }
+
 @media (hover: hover) and (pointer: fine) {
   .park-media button[aria-pressed=false]:hover, .park-order button[aria-pressed=false]:hover { color: var(--p-text); background: var(--p-fill-hover); }
   .park-sources button[aria-pressed=false]:hover { color: var(--p-text); background: var(--p-fill); }
@@ -572,6 +837,11 @@ html .app-shell.park-detail { display: block; min-height: 100dvh; width: 100%; m
   .park-back button:hover { background: var(--p-fill-hover); }
   .park-detail .work-overview .primary-link:hover { filter: brightness(1.08); }
   .park-detail .chapter-list li > a:hover { background: var(--p-fill); color: var(--p-accent-text); }
+  .is-consuming .reader-top > .navigation-link:hover { background: var(--p-fill-hover); }
+  .park-detail.is-consuming nav.reader-controls > .chip:hover:not(:disabled) { background: var(--p-raised); box-shadow: var(--p-shadow-sm); }
+  .park-detail.is-consuming :is(.reader-seek-row, .reader-tools-body, .reader-directory-dialog header, .reader-panel-heading) .chip:hover:not(:disabled) { background: var(--p-fill-hover); }
+  .park-detail.is-consuming .reading-shell .reader-tools > summary:hover { background: var(--p-raised); }
+  .park-detail.is-consuming .reader-directory-dialog li a:hover { background: var(--p-fill); }
 }
 
 /* 窄屏：来源改为横向滚动条，媒体分段占满宽度 */

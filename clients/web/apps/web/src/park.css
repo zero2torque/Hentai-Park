@@ -9,8 +9,17 @@
   --p-line: rgb(16 24 40 / 8%);
   --p-fill: rgb(16 24 40 / 4.5%);
   --p-fill-hover: rgb(16 24 40 / 7.5%);
-  --p-accent: var(--action, #2f6fae);
-  --p-on-accent: var(--on-action, #ffffff);
+  /* 品牌橙：与应用图标一致，不随主题自动调亮或调暗。 */
+  --p-accent: #d9663f;
+  --p-on-accent: #ffffff;
+  --action: var(--p-accent);
+  --on-action: var(--p-on-accent);
+  --control-accent: var(--p-accent);
+  --control-accent-hover: #c4572f;
+  --control-soft: color-mix(in srgb, var(--p-accent) 14%, var(--p-surface));
+  --user-on-accent: var(--p-on-accent);
+  --browse-accent: var(--p-accent);
+  --focus: var(--p-accent);
   --p-accent-soft: color-mix(in srgb, var(--p-accent) 11%, transparent);
   --p-accent-select: color-mix(in srgb, var(--p-accent) 16%, transparent);
   --p-accent-text: color-mix(in srgb, var(--p-accent) 82%, var(--p-text));

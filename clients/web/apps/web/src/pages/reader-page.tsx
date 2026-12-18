@@ -1207,7 +1207,14 @@ export function ReaderPage({
     <ReadingChrome active={!embedded && Boolean(reader && ['comic', 'novel'].includes(reader.mediaKind))}>
       {!embedded ? (
         <div className="reader-top">
-          <a className="navigation-link" href={workHref} onClick={(event) => navigateClick(event, navigate, workHref)}>
+          <a className="navigation-link" href={workHref} onClick={(event) => {
+            const from = window.history.state?.hpFrom;
+            if (typeof from === 'string' && from.split('?')[0] === workHref) {
+              navigateClick(event, () => window.history.back(), workHref);
+            } else {
+              navigateClick(event, navigate, workHref);
+            }
+          }}>
             {t('作品详情')}
           </a>
           <div className="action-row" style={{ margin: 0 }}>

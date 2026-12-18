@@ -1,4 +1,7 @@
 {
+  "热门": "Popular",
+  "最新": "Latest",
+  "内容来源": "Sources",
   "全选": "Select all",
   "取消全选": "Deselect all",
   "已选 {count}": "{count} selected",

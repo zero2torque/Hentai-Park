@@ -159,6 +159,22 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
     if (active && canLoad && !loading && !loadingMore && !error) void session.load();
   }, [active, canLoad, session, pages, loading, loadingMore, error]);
 
+  // 滚动接近列表底部时自动加载下一页；离开视图或出错时停止。
+  const sentinel = useRef<HTMLDivElement>(null);
+  const more = pages.at(-1)?.page.nextCursor;
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!active || !canLoad || !node || !more || loading || loadingMore || error) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        void session.load(true, true);
+      }
+    }, { rootMargin: '0px 0px 600px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [active, canLoad, more, loading, loadingMore, error, session]);
+
   const works = useMemo(() => {
     const unique = new Map<string, ApiWork>();
     for (const page of pages) {
@@ -174,7 +190,6 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
     </div>;
   }
   const aspect = computeBatchAspect(works.slice(0, 20), String(source.manifest?.type), String(source.manifest?.category));
-  const more = pages.at(-1)?.page.nextCursor;
   return <>
     <div className="park-grid" data-wide={aspect > 1.12} aria-busy={loading || loadingMore}>
       {!pages.length && !error && Array.from({length: 8}, (_,i) =>
@@ -200,10 +215,8 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
       <p>{errorMessage(error)}</p>
       <ReadVerification source={source.source} error={error} onRetry={() => void session.retry()} />
       <button onClick={() => void session.retry()}>{t('重试')}</button>
-    </div> : more ? <div className="park-more">
-      <button disabled={loading || loadingMore} onClick={() => void session.load(true,true)}>
-        {t(loadingMore ? '正在加载' : '加载更多作品')}
-      </button>
+    </div> : more ? <div className="park-more" ref={sentinel} role="status">
+      {loadingMore && <><span className="park-spinner" aria-hidden="true" />{t('正在加载')}</>}
     </div> : !works.length && pages.length > 0 && <div className="park-message"><p role="status">{t('没有结果')}</p></div>}
   </>;
 }

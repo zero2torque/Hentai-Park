@@ -12,6 +12,7 @@
   --p-accent: var(--action, #2f6fae);
   --p-on-accent: var(--on-action, #ffffff);
   --p-accent-soft: color-mix(in srgb, var(--p-accent) 11%, transparent);
+  --p-accent-select: color-mix(in srgb, var(--p-accent) 16%, transparent);
   --p-accent-text: color-mix(in srgb, var(--p-accent) 82%, var(--p-text));
   --p-mark-l: 92%;
   --p-mark-text-l: 36%;
@@ -35,6 +36,7 @@
   --p-fill: rgb(255 255 255 / 5%);
   --p-fill-hover: rgb(255 255 255 / 9%);
   --p-accent-soft: color-mix(in srgb, var(--p-accent) 18%, transparent);
+  --p-accent-select: color-mix(in srgb, var(--p-accent) 22%, transparent);
   --p-accent-text: color-mix(in srgb, var(--p-accent) 85%, white);
   --p-mark-l: 22%;
   --p-mark-text-l: 78%;
@@ -123,13 +125,18 @@
   white-space: nowrap;
 }
 .park-media svg { width: 17px; height: 17px; flex: none; }
-.park-media button[aria-pressed=true], .park-order button[aria-pressed=true] {
-  color: var(--p-text);
+.park-media button[aria-pressed=true] {
+  color: var(--p-on-accent);
   font-weight: 600;
-  background: var(--p-raised);
-  box-shadow: var(--p-shadow-sm), 0 0 0 1px var(--p-line);
+  background: var(--p-accent);
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--p-accent) 70%, transparent);
 }
-.park-media button[aria-pressed=true] svg { color: var(--p-accent-text); }
+.park-order button[aria-pressed=true] {
+  color: var(--p-accent-text);
+  font-weight: 650;
+  background: var(--p-raised);
+  box-shadow: var(--p-shadow-sm), 0 0 0 1px color-mix(in srgb, var(--p-accent) 45%, transparent);
+}
 .park-order button { height: 30px; padding: 0 14px; font-size: 13px; }
 
 /* 主体两栏 */
@@ -199,15 +206,15 @@
   color: hsl(var(--hue, 210) 50% var(--p-mark-text-l));
 }
 .park-sources button[aria-pressed=true] {
-  color: var(--p-text);
-  font-weight: 600;
-  background: var(--p-fill-hover);
+  color: var(--p-accent-text);
+  font-weight: 650;
+  background: var(--p-accent-select);
 }
 .park-sources button[aria-pressed=true]::before {
   content: '';
   position: absolute;
-  inset: 10px auto 10px -4px;
-  width: 3px;
+  inset: 8px auto 8px -4px;
+  width: 4px;
   border-radius: 3px;
   background: var(--p-accent);
 }
@@ -345,7 +352,7 @@
   background: color-mix(in srgb, var(--p-surface) 60%, transparent);
 }
 .park-message p { margin: 0; max-width: 48ch; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.park-message button, .park-more button {
+.park-message button {
   height: 38px;
   padding: 0 20px;
   border-radius: 10px;
@@ -355,7 +362,16 @@
   background: var(--p-raised);
   box-shadow: var(--p-shadow-sm), 0 0 0 1px var(--p-line);
 }
-.park-more button { min-width: 200px; height: 42px; }
+.park-more { min-height: 24px; padding-block: 32px; flex-direction: row; justify-content: center; font-size: 13px; }
+.park-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--p-line);
+  border-top-color: var(--p-accent);
+  border-radius: 50%;
+  animation: park-spin .8s linear infinite;
+}
+@keyframes park-spin { to { transform: rotate(360deg); } }
 .park-message .park-primary { background: var(--p-accent); color: var(--p-on-accent); box-shadow: none; }
 
 @keyframes park-pulse { from { opacity: 1; } to { opacity: .45; } }
@@ -829,7 +845,7 @@ html .app-shell.park-detail { display: block; min-height: 100dvh; width: 100%; m
 @media (hover: hover) and (pointer: fine) {
   .park-media button[aria-pressed=false]:hover, .park-order button[aria-pressed=false]:hover { color: var(--p-text); background: var(--p-fill-hover); }
   .park-sources button[aria-pressed=false]:hover { color: var(--p-text); background: var(--p-fill); }
-  .park-message button:hover:not(:disabled), .park-more button:hover:not(:disabled) { background: var(--p-fill-hover); }
+  .park-message button:hover:not(:disabled) { background: var(--p-fill-hover); }
   .park-message .park-primary:hover { background: var(--p-accent); filter: brightness(1.08); }
   .park-grid article:hover .park-art { box-shadow: var(--p-shadow-lg); transform: translateY(-2px); }
   .park-grid article:hover .park-art .cover-image img { transform: scale(1.04); }
@@ -884,7 +900,7 @@ html .app-shell.park-detail { display: block; min-height: 100dvh; width: 100%; m
     background: var(--p-fill);
     font-size: 13px;
   }
-  .park-sources button[aria-pressed=true] { background: var(--p-text); color: var(--p-bg); }
+  .park-sources button[aria-pressed=true] { background: var(--p-accent); color: var(--p-on-accent); }
   .park-sources button[aria-pressed=true]::before { display: none; }
   .park-mark { width: 26px; height: 26px; border-radius: 999px; font-size: 11px; }
   .park-tools { padding: 18px 0 16px; align-items: center; }

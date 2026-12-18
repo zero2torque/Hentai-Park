@@ -2,6 +2,7 @@
   "热门": "Popular",
   "最新": "Latest",
   "内容来源": "Sources",
+  "按常用程度与加载速度排序": "Sorted by your usage and load speed",
   "全选": "Select all",
   "取消全选": "Deselect all",
   "已选 {count}": "{count} selected",

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { type Source, type ApiWork } from '../api.js';
+import { api, type Source, type ApiWork } from '../api.js';
 import { SourceCatalog, SourceNames, hrefFor, navigateClick } from '../app/app-context.js';
 import { categoryInScope, computeBatchAspect, MediaPlaceholderIcon } from '../browse-ui.js';
 import { browseSession } from '../browse-session-cache.js';
@@ -9,10 +9,11 @@ import { errorMessage } from '../page-ui.js';
 import { usePreferences } from '../preferences.js';
 import { ReadVerification } from '../source-login-controls.js';
 import appIcon from '../app-icon.png';
+import { rankSources, recordSourceFailure, recordSourceLoad } from '../source-rank.js';
 
 const media = [
-  { id: 'image', label: '图片', icon: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 5M9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0' },
   { id: 'video', label: '视频', icon: 'M6 4h12q4 0 4 4v8q0 4-4 4H6q-4 0-4-4V8q0-4 4-4ZM10 8.5l6 3.5-6 3.5Z' },
+  { id: 'image', label: '图片', icon: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 5M9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0' },
   { id: 'voice', label: '音声', icon: 'M3 13v-1a9 9 0 0 1 18 0v1M3 13h4v7H5q-2 0-2-2ZM21 13h-4v7h2q2 0 2-2Z' },
   { id: 'other', label: '其他', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
 ];
@@ -71,8 +72,30 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
   }, [active, search]);
   const query = new URLSearchParams(active ? search : savedSearch.current);
   const kind = media.find(item => query.get('media') === item.id) ?? media[0]!;
-  const sources = (catalog.data ?? []).filter(source =>
+  // 历史记录里各来源打开过的作品数，用于来源排序；读取失败时按其余信号排序。
+  const [usage, setUsage] = useState<ReadonlyMap<string, number>>();
+  useEffect(() => {
+    let live = true;
+    api.history({ limit: 100, uniqueWorks: true }).then(result => {
+      const counts = new Map<string, number>();
+      for (const entry of result.items) counts.set(entry.source, (counts.get(entry.source) ?? 0) + 1);
+      if (live) setUsage(counts);
+    }, () => { if (live) setUsage(new Map()); });
+    return () => { live = false; };
+  }, []);
+  const available = (catalog.data ?? []).filter(source =>
     listFeeds(source).length && categoryInScope(String(source.manifest?.category), 'all', kind.id));
+  // 每个媒体类型只排一次，浏览期间记录的新耗时不会让侧栏跳动；来源增减时重新排序。
+  const orders = useRef(new Map<string, string[]>());
+  let sources: Source[] = [];
+  if (usage) {
+    let order = orders.current.get(kind.id);
+    if (!order || order.length !== available.length || available.some(item => !order!.includes(item.source))) {
+      order = rankSources(available, usage).map(item => item.source);
+      orders.current.set(kind.id, order);
+    }
+    sources = order.map(id => available.find(item => item.source === id)!);
+  }
   const source = sources.find(item => item.source === query.get('source')) ?? sources[0];
   const choices = source ? sortOptions(source) : [];
   const choice = choices.find(item => item.id === query.get('sort')) ?? choices[0];
@@ -104,6 +127,7 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
     <div className="park">
       <aside key={kind.id} aria-label={t('内容来源')}>
         <h2>{t('内容来源')}<span>{sources.length}</span></h2>
+        <p className="park-rank-note">{t('按常用程度与加载速度排序')}</p>
         <div className="park-sources">
           {sources.map(item => {
             const name = names[item.source] ?? item.source;
@@ -136,7 +160,7 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
         {catalog.error != null || prefs.error ? <div className="park-message" role="alert">
           <p>{catalog.error ? errorMessage(catalog.error) : prefs.error}</p>
           <button onClick={() => window.dispatchEvent(new Event(prefs.error ? 'hp:invalidate' : 'hp:retry-read'))}>{t('重试')}</button>
-        </div> : !source && <div className="park-message"><p role="status">{t(catalog.loading ? '正在加载' : '没有结果')}</p></div>}
+        </div> : !source && <div className="park-message"><p role="status">{t(catalog.loading || !usage ? '正在加载' : '没有结果')}</p></div>}
       </section>
     </div>
   </>;
@@ -152,6 +176,23 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
   const session = useMemo(() => browseSession(source, feed.key, filters, privateMode),
     [source, feed.key, filters, privateMode]);
   const {pages, error, loading, loadingMore} = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  // 记录首屏耗时与失败，供下次进入首页时排序；缓存命中的瞬时结果不计入。
+  const startedAt = useRef(performance.now());
+  const measured = useRef<'ok' | 'failed' | undefined>(undefined);
+  useEffect(() => {
+    if (canLoad) startedAt.current = performance.now();
+  }, [canLoad]);
+  useEffect(() => {
+    if (measured.current === 'ok' || !canLoad) return;
+    if (pages.length) {
+      const elapsed = performance.now() - startedAt.current;
+      measured.current = 'ok';
+      if (elapsed > 80) recordSourceLoad(source.source, elapsed, !privateMode);
+    } else if (error != null && measured.current !== 'failed') {
+      measured.current = 'failed';
+      recordSourceFailure(source.source, !privateMode);
+    }
+  }, [pages.length, error, canLoad, source.source, privateMode]);
   useEffect(() => {
     if (active && canLoad) return session.retainVisibleShelf();
   }, [active, canLoad, session]);

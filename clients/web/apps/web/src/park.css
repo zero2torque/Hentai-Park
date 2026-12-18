@@ -187,6 +187,7 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.park-rank-note { margin: -4px 0 10px; padding: 0 10px; font-size: 11px; line-height: 1.4; color: var(--p-subtle); }
 .park-sources { display: grid; gap: 2px; }
 .park-sources button {
   position: relative;
@@ -889,7 +890,7 @@ html .app-shell.park-detail { display: block; min-height: 100dvh; width: 100%; m
     padding: 12px 0 0;
     margin-inline: calc(-1 * max(clamp(16px, 3vw, 48px), env(safe-area-inset-left, 0px)));
   }
-  .park aside h2 { display: none; }
+  .park aside :is(h2, .park-rank-note) { display: none; }
   .park-sources {
     display: flex;
     gap: 8px;

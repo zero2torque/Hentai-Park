@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { type Source, type ApiWork } from '../api.js';
 import { SourceCatalog, SourceNames, hrefFor, navigateClick } from '../app/app-context.js';
 import { categoryInScope, computeBatchAspect, MediaPlaceholderIcon } from '../browse-ui.js';
@@ -8,6 +8,7 @@ import { t } from '../i18n.js';
 import { errorMessage } from '../page-ui.js';
 import { usePreferences } from '../preferences.js';
 import { ReadVerification } from '../source-login-controls.js';
+import appIcon from '../app-icon.png';
 
 const media = [
   { id: 'image', label: '图片', icon: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 5M9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0' },
@@ -15,6 +16,15 @@ const media = [
   { id: 'voice', label: '音声', icon: 'M3 13v-1a9 9 0 0 1 18 0v1M3 13h4v7H5q-2 0-2-2ZM21 13h-4v7h2q2 0 2-2Z' },
   { id: 'other', label: '其他', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
 ];
+// 来源名称生成稳定色相，供侧栏字母标识区分站点。
+function hueOf(name: string) {
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) % 360;
+  return hash;
+}
+function initialOf(name: string) {
+  return (name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? '·').toUpperCase();
+}
 type Feed = { key: string; label: string; options?: { key: string; default?: unknown }[] };
 type Navigate = (to: string, replace?: boolean) => void;
 
@@ -74,50 +84,62 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
     window.scrollTo(0, 0);
   };
 
-  return <div className="park">
+  return <>
     <header className="park-header">
-      <div className="park-brand"><span aria-hidden="true">P</span>HentaiPark</div>
-      <nav aria-label={t('内容范围与媒体筛选')}>
-        {media.map(item => <button key={item.id} aria-pressed={item === kind}
-          onClick={() => { if (item !== kind) change(item.id); }}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-            <path d={item.icon} />
-          </svg>{t(item.label)}
-        </button>)}
-      </nav>
+      <div className="park-bar">
+        <a className="park-brand" href="/discover" onClick={event => navigateClick(event, navigate, '/discover')}>
+          <img src={appIcon} alt="" width="32" height="32" />
+          <span>HentaiPark</span>
+        </a>
+        <nav className="park-media" aria-label={t('内容范围与媒体筛选')}>
+          {media.map(item => <button key={item.id} aria-pressed={item === kind}
+            onClick={() => { if (item !== kind) change(item.id); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d={item.icon} />
+            </svg><span>{t(item.label)}</span>
+          </button>)}
+        </nav>
+      </div>
     </header>
-    <div className="park-layout">
-      <aside key={kind.id}>
-        <h2>{t('内容来源')}</h2>
-        {sources.map(item => <button key={item.source} aria-pressed={item === source}
-          onClick={() => { if (item !== source) change(kind.id, item.source); }}>
-          {names[item.source]}
-        </button>)}
+    <div className="park">
+      <aside key={kind.id} aria-label={t('内容来源')}>
+        <h2>{t('内容来源')}<span>{sources.length}</span></h2>
+        <div className="park-sources">
+          {sources.map(item => {
+            const name = names[item.source] ?? item.source;
+            return <button key={item.source} aria-pressed={item === source}
+              style={{'--hue': hueOf(name)} as CSSProperties}
+              onClick={() => { if (item !== source) change(kind.id, item.source); }}>
+              <span className="park-mark" aria-hidden="true">{initialOf(name)}</span>
+              <span className="park-source-name">{name}</span>
+            </button>;
+          })}
+        </div>
       </aside>
       <section className="park-results">
         {source && choice && <>
           <div className="park-tools">
-            <h1>{names[source.source]}</h1>
-            <select aria-label={t('内容来源')} value={source.source} onChange={e => change(kind.id,e.target.value)}>
-              {sources.map(item => <option key={item.source} value={item.source}>{names[item.source]}</option>)}
-            </select>
-            <div className="park-order" role="group" aria-label={t('排序')}>
-              {choices.map(option => <button key={option.id} disabled={choices.length === 1}
+            <div className="park-title">
+              <p>{t(kind.label)}</p>
+              <h1>{names[source.source] ?? source.source}</h1>
+            </div>
+            {choices.length > 1 && <div className="park-order" role="group" aria-label={t('排序')}>
+              {choices.map(option => <button key={option.id}
                 aria-pressed={choice === option} onClick={() => change(kind.id, source.source, option.id)}>
                 {t(option.label)}
               </button>)}
-            </div>
+            </div>}
           </div>
           {prefs.ready && <Results key={JSON.stringify([source.source,choice.feed.key])}
             source={source} feed={choice.feed} active={active} navigate={navigate} />}
         </>}
         {catalog.error != null || prefs.error ? <div className="park-message" role="alert">
-          {catalog.error ? errorMessage(catalog.error) : prefs.error}
+          <p>{catalog.error ? errorMessage(catalog.error) : prefs.error}</p>
           <button onClick={() => window.dispatchEvent(new Event(prefs.error ? 'hp:invalidate' : 'hp:retry-read'))}>{t('重试')}</button>
-        </div> : !source && <p role="status">{t(catalog.loading ? '正在加载' : '没有结果')}</p>}
+        </div> : !source && <div className="park-message"><p role="status">{t(catalog.loading ? '正在加载' : '没有结果')}</p></div>}
       </section>
     </div>
-  </div>;
+  </>;
 }
 
 function Results({source, feed, active, navigate}: {source: Source; feed: Feed; active: boolean; navigate: Navigate}) {
@@ -148,7 +170,7 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
   }, [pages]);
   if (!canLoad) {
     return <div className="park-message">
-      <button onClick={() => setRequested(true)}>{t('加载站点作品')}</button>
+      <button className="park-primary" onClick={() => setRequested(true)}>{t('加载站点作品')}</button>
     </div>;
   }
   const aspect = computeBatchAspect(works.slice(0, 20), String(source.manifest?.type), String(source.manifest?.category));
@@ -156,7 +178,9 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
   return <>
     <div className="park-grid" data-wide={aspect > 1.12} aria-busy={loading || loadingMore}>
       {!pages.length && !error && Array.from({length: 8}, (_,i) =>
-        <div className="park-skeleton" key={i} style={{aspectRatio:aspect}} />)}
+        <div className="park-skeleton" key={i} aria-hidden="true">
+          <div style={{aspectRatio:aspect}} /><span /><span />
+        </div>)}
       {works.map(work => {
         let href = hrefFor(work);
         if (work.category === 'shortvideo' && href.startsWith('/source/')) {
@@ -173,13 +197,13 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
       })}
     </div>
     {error != null ? <div className="park-message" role="status">
-      {errorMessage(error)}
+      <p>{errorMessage(error)}</p>
       <ReadVerification source={source.source} error={error} onRetry={() => void session.retry()} />
       <button onClick={() => void session.retry()}>{t('重试')}</button>
-    </div> : more ? <div className="park-message">
+    </div> : more ? <div className="park-more">
       <button disabled={loading || loadingMore} onClick={() => void session.load(true,true)}>
         {t(loadingMore ? '正在加载' : '加载更多作品')}
       </button>
-    </div> : !works.length && <p role="status">{t(pages.length ? '没有结果' : '正在加载')}</p>}
+    </div> : !works.length && pages.length > 0 && <div className="park-message"><p role="status">{t('没有结果')}</p></div>}
   </>;
 }

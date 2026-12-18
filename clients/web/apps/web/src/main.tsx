@@ -530,9 +530,15 @@ function App({ mode: _mode }: { mode: Session['mode'] }) {
                   {!home && !isConsuming && (
                     <nav className="park-back">
                       <button onClick={() => window.history.state?.hpFrom ? window.history.back() : navigate('/discover')}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M15 18l-6-6 6-6" />
+                        </svg>
                         {t('返回')}
                       </button>
-                      <a href="/discover" onClick={(event) => navigateClick(event, navigate, '/discover')}>HentaiPark</a>
+                      <a href="/discover" onClick={(event) => navigateClick(event, navigate, '/discover')}>
+                        <img src={appIcon} alt="" width="28" height="28" />
+                        HentaiPark
+                      </a>
                     </nav>
                   )}
                   {syncError && <StatusMessage tone="danger" title={t('状态同步失败')}>{syncError}</StatusMessage>}

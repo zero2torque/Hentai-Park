@@ -1,4 +1,11 @@
 {
+  "热门": "Popular",
+  "最新": "Reciente",
+  "内容来源": "Fuentes",
+  "常用": "Más usadas",
+  "加载速度": "Velocidad de carga",
+  "默认顺序": "Orden predeterminado",
+  "来源排序": "Orden de las fuentes",
   "全选": "Seleccionar todo",
   "取消全选": "Deseleccionar todo",
   "已选 {count}": "{count} seleccionados",

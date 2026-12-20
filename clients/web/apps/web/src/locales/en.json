@@ -1,4 +1,11 @@
 {
+  "热门": "Popular",
+  "最新": "Latest",
+  "内容来源": "Sources",
+  "常用": "Frequently used",
+  "加载速度": "Load speed",
+  "默认顺序": "Default order",
+  "来源排序": "Source sort order",
   "全选": "Select all",
   "取消全选": "Deselect all",
   "已选 {count}": "{count} selected",

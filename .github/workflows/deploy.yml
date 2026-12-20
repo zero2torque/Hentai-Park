@@ -57,7 +57,17 @@ jobs:
           gcloud auth configure-docker us-south1-docker.pkg.dev --quiet
           # runner 是 arm64，GKE 节点是 amd64，必须显式指定平台；构建上下文是仓库根（clients/web/Dockerfile）
           docker build --platform linux/amd64 -f clients/web/Dockerfile --tag "$IMAGE:$GITHUB_SHA" .
-          docker push "$IMAGE:$GITHUB_SHA"
+          # 自建 runner 偶发 closed network connection 等瞬时断连，只对这类错误做有界重试
+          for attempt in 1 2 3; do
+            if docker push "$IMAGE:$GITHUB_SHA" 2>&1 | tee /tmp/hentai-park-docker-push.log; then
+              break
+            fi
+            if [ "$attempt" = 3 ] || ! grep -qiE 'closed network connection|connection reset|EOF|i/o timeout|TLS handshake timeout|unexpected HTTP status' /tmp/hentai-park-docker-push.log; then
+              exit 1
+            fi
+            echo "docker push 瞬时失败（第 ${attempt} 次），5 秒后重试" >&2
+            sleep 5
+          done
 
       - name: record current image
         id: current

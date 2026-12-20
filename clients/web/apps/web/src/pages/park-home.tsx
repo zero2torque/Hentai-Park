@@ -4,10 +4,11 @@ import { SourceCatalog, SourceNames, hrefFor, navigateClick } from '../app/app-c
 import { categoryInScope, computeBatchAspect, MediaPlaceholderIcon } from '../browse-ui.js';
 import { browseSession } from '../browse-session-cache.js';
 import { CoverImage } from '../cover-image.js';
-import { getLanguage, t } from '../i18n.js';
+import { getLanguage, languageNames, setLanguage, t, useLanguage } from '../i18n.js';
 import { errorMessage } from '../page-ui.js';
 import { usePreferences } from '../preferences.js';
 import { ReadVerification } from '../source-login-controls.js';
+import { ParkMenu } from './park-menu.js';
 import appIcon from '../app-icon.png';
 import { rankSources, recordSourceFailure, recordSourceLoad } from '../source-rank.js';
 
@@ -20,7 +21,7 @@ const media = [
 const sourceOrders = [
   { id: 'frequent', label: '常用' },
   { id: 'name', label: '名称' },
-  { id: 'speed', label: '加载速度' },
+  { id: 'updates', label: '更新频率' },
   { id: 'default', label: '默认顺序' },
 ] as const;
 // 来源名称生成稳定色相，供侧栏字母标识区分站点。
@@ -70,6 +71,14 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
   const catalog = useContext(SourceCatalog);
   const names = useContext(SourceNames);
   const prefs = usePreferences();
+  const language = useLanguage();
+  const preferredLanguage = String(prefs.settings.language ?? '');
+  const [languageError, setLanguageError] = useState('');
+  useEffect(() => {
+    if (!prefs.ready || prefs.busy) return;
+    setLanguageError('');
+    void setLanguage(preferredLanguage).catch(error => setLanguageError(errorMessage(error)));
+  }, [preferredLanguage, prefs.ready, prefs.busy]);
   // 详情页保活期间继续使用上次的来源与排序，避免详情地址覆盖列表。
   const search = window.location.search;
   const savedSearch = useRef(search);
@@ -98,7 +107,7 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
   if (sourceOrder === 'name') {
     const compare = new Intl.Collator(getLanguage(), { numeric: true, sensitivity: 'base' }).compare;
     sources = available.toSorted((a, b) => compare(names[a.source] ?? a.source, names[b.source] ?? b.source));
-  } else if (sourceOrder === 'speed' || sourceOrder === 'frequent') {
+  } else if (sourceOrder === 'updates' || sourceOrder === 'frequent') {
     const availableById = new Map(available.map(item => [item.source, item]));
     const key = kind.id + ':' + sourceOrder;
     let order = orders.current.get(key);
@@ -139,21 +148,31 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
             </svg><span>{t(item.label)}</span>
           </button>)}
         </nav>
+        <ParkMenu label={t('界面语言')} value={preferredLanguage} disabled={!prefs.ready || prefs.busy}
+          options={[{ id: '', label: t('跟随系统') }, ...Object.entries(languageNames).map(([id, label]) => ({ id, label, lang: id }))]}
+          onChange={language => void prefs.save({ language })}>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+            <circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" />
+          </svg>
+          <span aria-hidden="true">{languageNames[language]}</span>
+        </ParkMenu>
       </div>
     </header>
     <div className="park">
       <aside key={kind.id} aria-label={t('内容来源')}>
         <div className="park-source-heading">
           <h2>{t('内容来源')}<span>{available.length}</span></h2>
-          <select aria-label={t('来源排序')} value={sourceOrder} onChange={event => {
-            const order = sourceOrders.find(option => option.id === event.currentTarget.value);
-            if (order) {
-              orders.current.delete(kind.id + ':' + order.id);
-              change(kind.id, source?.source, choice?.id, order.id);
-            }
-          }}>
-            {sourceOrders.map(option => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
-          </select>
+          <ParkMenu label={t('来源排序')} value={sourceOrder}
+            options={sourceOrders.map(({ id, label }) => ({ id, label: t(label) }))}
+            onChange={order => {
+              orders.current.delete(kind.id + ':' + order);
+              change(kind.id, source?.source, choice?.id, order);
+            }}>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+              <path d="M2 4h12M2 8h8M2 12h4" />
+            </svg>
+            <span>{t(sourceOrders.find(option => option.id === sourceOrder)!.label)}</span>
+          </ParkMenu>
         </div>
         <div className="park-sources">
           {sources.map(item => {
@@ -184,6 +203,7 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
           {prefs.ready && <Results key={JSON.stringify([source.source,choice.feed.key])}
             source={source} feed={choice.feed} active={active} navigate={navigate} />}
         </>}
+        {languageError && <p className="park-message" role="alert">{languageError}</p>}
         {catalog.error != null || prefs.error ? <div className="park-message" role="alert">
           <p>{catalog.error ? errorMessage(catalog.error) : prefs.error}</p>
           <button onClick={() => window.dispatchEvent(new Event(prefs.error ? 'hp:invalidate' : 'hp:retry-read'))}>{t('重试')}</button>
@@ -203,23 +223,16 @@ function Results({source, feed, active, navigate}: {source: Source; feed: Feed; 
   const session = useMemo(() => browseSession(source, feed.key, filters, privateMode),
     [source, feed.key, filters, privateMode]);
   const {pages, error, loading, loadingMore} = useSyncExternalStore(session.subscribe, session.getSnapshot);
-  // 记录首屏耗时与失败，供下次进入首页时排序；缓存命中的瞬时结果不计入。
-  const startedAt = useRef(performance.now());
-  const measured = useRef<'ok' | 'failed' | undefined>(undefined);
+  const firstPage = pages[0];
+  const latest = sortOptions(source).some(option => option.id === 'latest' && option.feed.key === feed.key);
   useEffect(() => {
-    if (canLoad) startedAt.current = performance.now();
-  }, [canLoad]);
-  useEffect(() => {
-    if (measured.current === 'ok' || !canLoad) return;
-    if (pages.length) {
-      const elapsed = performance.now() - startedAt.current;
-      measured.current = 'ok';
-      if (elapsed > 80) recordSourceLoad(source.source, elapsed, !privateMode);
-    } else if (error != null && measured.current !== 'failed') {
-      measured.current = 'failed';
-      recordSourceFailure(source.source, !privateMode);
+    if (!canLoad || privateMode) return;
+    if (firstPage) {
+      recordSourceLoad(source.source, latest ? firstPage.items : []);
+    } else if (error != null) {
+      recordSourceFailure(source.source);
     }
-  }, [pages.length, error, canLoad, source.source, privateMode]);
+  }, [firstPage, latest, error, canLoad, source.source, privateMode]);
   useEffect(() => {
     if (active && canLoad) return session.retainVisibleShelf();
   }, [active, canLoad, session]);

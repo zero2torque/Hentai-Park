@@ -1,12 +1,8 @@
-// 首页来源排序。插件没有流量或用户数数据，因此只用本实例的真实信号：
-// 1. 最近 24 小时内加载失败且之后没有成功过的来源排在最后；
-// 2. 历史记录中打开次数更多的来源靠前（按数量级分档，避免一两次差距频繁换位）；
-// 3. 实际浏览时记录的首屏耗时更短的来源靠前，不为测速额外发请求；
-// 4. 其余保持插件索引顺序。
+// 只记录正常浏览得到的来源状态与日期，不额外请求站点。
 const STORAGE_KEY = 'hp:park-source-health';
-const FAILURE_WINDOW = 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
 
-type Health = { ms?: number; okAt?: number; failedAt?: number };
+type Health = { days?: number[]; okAt?: number; failedAt?: number };
 
 let cache: Record<string, Health> | undefined;
 
@@ -22,51 +18,68 @@ function health() {
   return cache;
 }
 
-// 无痕模式只在当前页面内存中使用，不写入浏览器存储。
-function save(persist: boolean) {
-  if (!persist) return;
+function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(health())); } catch { /* 存储不可用时仅保留内存结果。 */ }
 }
 
-export function recordSourceLoad(source: string, ms: number, persist: boolean) {
+// 只采用最新列表的明确发布日期。接口 updatedAt 是本地缓存时间，不能作为上新依据。
+export function recordSourceLoad(source: string, items: readonly {workId: string; uploaded?: string; blocked?: boolean}[]) {
   const all = health();
-  const previous = all[source]?.ms;
-  all[source] = { ...all[source], ms: Math.round(previous ? previous * .7 + ms * .3 : ms), okAt: Date.now() };
-  save(persist);
+  const now = Date.now();
+  const days = new Map<string, number>();
+  for (const item of items) {
+    if (item.blocked || !item.uploaded) continue;
+    const date = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T]|$)/.exec(item.uploaded.trim());
+    if (!date) continue;
+    const [, year, month, day] = date.map(Number);
+    const time = Date.UTC(year!, month! - 1, day!);
+    if (time <= now && new Date(time).getUTCDate() === day && month! >= 1 && month! <= 12) {
+      days.set(item.workId, time / DAY);
+    }
+  }
+  all[source] = { ...all[source], okAt: now };
+  if (days.size >= 2) all[source].days = [...days.values()];
+  save();
 }
 
-export function recordSourceFailure(source: string, persist: boolean) {
+export function recordSourceFailure(source: string) {
   const all = health();
   all[source] = { ...all[source], failedAt: Date.now() };
-  save(persist);
+  save();
 }
 
-function speedBucket(ms: number | undefined) {
-  if (ms === undefined) return 1.5;
-  return ms < 1200 ? 0 : ms < 2500 ? 1 : ms < 5000 ? 2 : 3;
+// 首屏可能只覆盖几天，按实际覆盖天数折算日均上新量，最多看近 30 天。
+function updateRate(days: number[] | undefined, today: number) {
+  if (!Array.isArray(days) || days.length < 2) return -1;
+  const recent = days.filter(day => Number.isInteger(day) && day <= today && day > today - 30);
+  if (!recent.length) return -1;
+  const span = days.length > recent.length ? 30 : today - Math.min(...recent) + 1;
+  return recent.length / span;
 }
 
 export function rankSources<T extends { source: string }>(
   sources: readonly T[],
   usage: ReadonlyMap<string, number> | undefined,
-  order: 'frequent' | 'speed',
+  order: 'frequent' | 'updates',
 ) {
   const all = health();
   const now = Date.now();
+  if (order === 'updates') {
+    const today = Math.floor(now / DAY);
+    return sources.map(item => ({ item, rate: updateRate(all[item.source]?.days, today) }))
+      .sort((a, b) => b.rate - a.rate)
+      .map(({ item }) => item);
+  }
   const failing = (source: string) => {
     const item = all[source];
-    return Boolean(item?.failedAt && now - item.failedAt < FAILURE_WINDOW && !(item.okAt && item.okAt > item.failedAt));
+    return Boolean(item?.failedAt && now - item.failedAt < DAY && !(item.okAt && item.okAt > item.failedAt));
   };
   const used = (source: string) => Math.floor(Math.log2((usage?.get(source) ?? 0) + 1));
-  const speed = (source: string) => all[source]?.ms ?? Number.MAX_VALUE;
-  const compare = order === 'speed'
-    ? (a: string, b: string) => speed(a) - speed(b)
-    : (a: string, b: string) => used(b) - used(a) || speedBucket(all[a]?.ms) - speedBucket(all[b]?.ms);
   return sources
     .map((item, index) => ({ item, index }))
     .sort((a, b) =>
       Number(failing(a.item.source)) - Number(failing(b.item.source)) ||
-      compare(a.item.source, b.item.source) ||
+      used(b.item.source) - used(a.item.source) ||
       a.index - b.index)
     .map(({ item }) => item);
 }

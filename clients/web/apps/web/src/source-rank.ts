@@ -46,20 +46,27 @@ function speedBucket(ms: number | undefined) {
   return ms < 1200 ? 0 : ms < 2500 ? 1 : ms < 5000 ? 2 : 3;
 }
 
-export function rankSources<T extends { source: string }>(sources: readonly T[], usage: ReadonlyMap<string, number>) {
+export function rankSources<T extends { source: string }>(
+  sources: readonly T[],
+  usage: ReadonlyMap<string, number> | undefined,
+  order: 'frequent' | 'speed',
+) {
   const all = health();
   const now = Date.now();
   const failing = (source: string) => {
     const item = all[source];
     return Boolean(item?.failedAt && now - item.failedAt < FAILURE_WINDOW && !(item.okAt && item.okAt > item.failedAt));
   };
-  const used = (source: string) => Math.floor(Math.log2((usage.get(source) ?? 0) + 1));
+  const used = (source: string) => Math.floor(Math.log2((usage?.get(source) ?? 0) + 1));
+  const speed = (source: string) => all[source]?.ms ?? Number.MAX_VALUE;
+  const compare = order === 'speed'
+    ? (a: string, b: string) => speed(a) - speed(b)
+    : (a: string, b: string) => used(b) - used(a) || speedBucket(all[a]?.ms) - speedBucket(all[b]?.ms);
   return sources
     .map((item, index) => ({ item, index }))
     .sort((a, b) =>
       Number(failing(a.item.source)) - Number(failing(b.item.source)) ||
-      used(b.item.source) - used(a.item.source) ||
-      speedBucket(all[a.item.source]?.ms) - speedBucket(all[b.item.source]?.ms) ||
+      compare(a.item.source, b.item.source) ||
       a.index - b.index)
     .map(({ item }) => item);
 }

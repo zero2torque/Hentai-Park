@@ -4,7 +4,7 @@ import { SourceCatalog, SourceNames, hrefFor, navigateClick } from '../app/app-c
 import { categoryInScope, computeBatchAspect, MediaPlaceholderIcon } from '../browse-ui.js';
 import { browseSession } from '../browse-session-cache.js';
 import { CoverImage } from '../cover-image.js';
-import { t } from '../i18n.js';
+import { getLanguage, t } from '../i18n.js';
 import { errorMessage } from '../page-ui.js';
 import { usePreferences } from '../preferences.js';
 import { ReadVerification } from '../source-login-controls.js';
@@ -17,6 +17,12 @@ const media = [
   { id: 'voice', label: '音声', icon: 'M3 13v-1a9 9 0 0 1 18 0v1M3 13h4v7H5q-2 0-2-2ZM21 13h-4v7h2q2 0 2-2Z' },
   { id: 'other', label: '其他', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z' },
 ];
+const sourceOrders = [
+  { id: 'frequent', label: '常用' },
+  { id: 'name', label: '名称' },
+  { id: 'speed', label: '加载速度' },
+  { id: 'default', label: '默认顺序' },
+] as const;
 // 来源名称生成稳定色相，供侧栏字母标识区分站点。
 function hueOf(name: string) {
   let hash = 0;
@@ -72,6 +78,7 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
   }, [active, search]);
   const query = new URLSearchParams(active ? search : savedSearch.current);
   const kind = media.find(item => query.get('media') === item.id) ?? media[0]!;
+  const sourceOrder = sourceOrders.find(option => option.id === query.get('sourceOrder'))?.id ?? 'frequent';
   // 历史记录里各来源打开过的作品数，用于来源排序；读取失败时按其余信号排序。
   const [usage, setUsage] = useState<ReadonlyMap<string, number>>();
   useEffect(() => {
@@ -85,26 +92,36 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
   }, []);
   const available = (catalog.data ?? []).filter(source =>
     listFeeds(source).length && categoryInScope(String(source.manifest?.category), 'all', kind.id));
-  // 每个媒体类型只排一次，浏览期间记录的新耗时不会让侧栏跳动；来源增减时重新排序。
+  // 缓存各分类的动态排序，避免页面加载过程中侧栏跳动。
   const orders = useRef(new Map<string, string[]>());
-  let sources: Source[] = [];
-  if (usage) {
-    let order = orders.current.get(kind.id);
-    if (!order || order.length !== available.length || available.some(item => !order!.includes(item.source))) {
-      order = rankSources(available, usage).map(item => item.source);
-      orders.current.set(kind.id, order);
+  let sources = available;
+  if (sourceOrder === 'name') {
+    const compare = new Intl.Collator(getLanguage(), { numeric: true, sensitivity: 'base' }).compare;
+    sources = available.toSorted((a, b) => compare(names[a.source] ?? a.source, names[b.source] ?? b.source));
+  } else if (sourceOrder === 'speed' || sourceOrder === 'frequent') {
+    const availableById = new Map(available.map(item => [item.source, item]));
+    const key = kind.id + ':' + sourceOrder;
+    let order = orders.current.get(key);
+    if (sourceOrder === 'frequent' && !usage) {
+      sources = [];
+    } else {
+      if (!order || order.length !== available.length || !order.every(id => availableById.has(id))) {
+        order = rankSources(available, usage, sourceOrder).map(item => item.source);
+        orders.current.set(key, order);
+      }
+      sources = order.map(id => availableById.get(id)!);
     }
-    sources = order.map(id => available.find(item => item.source === id)!);
   }
   const source = sources.find(item => item.source === query.get('source')) ?? sources[0];
   const choices = source ? sortOptions(source) : [];
   const choice = choices.find(item => item.id === query.get('sort')) ?? choices[0];
-  const change = (category: string, site?: string, sort?: string) => {
+  const change = (category: string, site?: string, sort?: string, order = sourceOrder) => {
     const next = new URLSearchParams({ media: category });
     if (site) next.set('source', site);
     if (sort) next.set('sort', sort);
+    if (order !== 'frequent') next.set('sourceOrder', order);
     navigate('/discover?' + next, true);
-    window.scrollTo(0, 0);
+    if (order === sourceOrder) window.scrollTo(0, 0);
   };
 
   return <>
@@ -126,8 +143,18 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
     </header>
     <div className="park">
       <aside key={kind.id} aria-label={t('内容来源')}>
-        <h2>{t('内容来源')}<span>{sources.length}</span></h2>
-        <p className="park-rank-note">{t('按常用程度与加载速度排序')}</p>
+        <div className="park-source-heading">
+          <h2>{t('内容来源')}<span>{available.length}</span></h2>
+          <select aria-label={t('来源排序')} value={sourceOrder} onChange={event => {
+            const order = sourceOrders.find(option => option.id === event.currentTarget.value);
+            if (order) {
+              orders.current.delete(kind.id + ':' + order.id);
+              change(kind.id, source?.source, choice?.id, order.id);
+            }
+          }}>
+            {sourceOrders.map(option => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
+          </select>
+        </div>
         <div className="park-sources">
           {sources.map(item => {
             const name = names[item.source] ?? item.source;
@@ -160,7 +187,7 @@ export function ParkHome({ active, navigate }: { active: boolean; navigate: Navi
         {catalog.error != null || prefs.error ? <div className="park-message" role="alert">
           <p>{catalog.error ? errorMessage(catalog.error) : prefs.error}</p>
           <button onClick={() => window.dispatchEvent(new Event(prefs.error ? 'hp:invalidate' : 'hp:retry-read'))}>{t('重试')}</button>
-        </div> : !source && <div className="park-message"><p role="status">{t(catalog.loading || !usage ? '正在加载' : '没有结果')}</p></div>}
+        </div> : !source && <div className="park-message"><p role="status">{t(catalog.loading || (sourceOrder === 'frequent' && !usage) ? '正在加载' : '没有结果')}</p></div>}
       </section>
     </div>
   </>;

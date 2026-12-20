@@ -166,18 +166,26 @@
   scrollbar-color: var(--p-fill-hover) transparent;
   padding: 24px 4px 24px 0;
 }
-.park aside h2 {
+.park-source-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 0 8px;
-  padding: 0 10px;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding-inline: 10px 4px;
+}
+.park-source-heading h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: .04em;
-  color: var(--p-subtle);
+  color: var(--p-muted);
 }
-.park aside h2 span {
+.park-source-heading h2 span {
   min-width: 22px;
   padding: 1px 7px;
   border-radius: 999px;
@@ -187,7 +195,19 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.park-rank-note { margin: -4px 0 10px; padding: 0 10px; font-size: 11px; line-height: 1.4; color: var(--p-subtle); }
+.park-source-heading select {
+  min-width: 0;
+  max-width: 55%;
+  min-height: 32px;
+  padding-inline: 7px 3px;
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  background: var(--p-surface);
+  color: var(--p-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
 .park-sources { display: grid; gap: 2px; }
 .park-sources button {
   position: relative;
@@ -890,7 +910,10 @@ html .app-shell.park-detail { display: block; min-height: 100dvh; width: 100%; m
     padding: 12px 0 0;
     margin-inline: calc(-1 * max(clamp(16px, 3vw, 48px), env(safe-area-inset-left, 0px)));
   }
-  .park aside :is(h2, .park-rank-note) { display: none; }
+  .park-source-heading {
+    padding-inline: max(clamp(16px, 3vw, 48px), env(safe-area-inset-left, 0px));
+  }
+  .park-source-heading select { min-height: 44px; font-size: 16px; }
   .park-sources {
     display: flex;
     gap: 8px;

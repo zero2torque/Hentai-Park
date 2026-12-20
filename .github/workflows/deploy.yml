@@ -6,7 +6,7 @@ name: deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main-zero]
     paths-ignore:
       - README.md # 部署信息块由 CI 自己更新，避免自触发
       - docs/** # 文档不影响运行时，改文档不重复部署
@@ -201,11 +201,11 @@ jobs:
           git add README.md
           git commit -m "docs: update deployment info [skip ci]"
           for i in 1 2 3; do
-            if git push origin HEAD:main; then
+            if git push origin HEAD:main-zero; then
               exit 0
             fi
-            git fetch origin main
-            GIT_EDITOR=true git -c rebase.autoStash=true rebase origin/main
+            git fetch origin main-zero
+            GIT_EDITOR=true git -c rebase.autoStash=true rebase origin/main-zero
           done
           echo "无法推送 README 更新（可能是分支保护或冲突）" >&2
           exit 1
